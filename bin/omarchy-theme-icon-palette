@@ -18,6 +18,7 @@
 #                  the neutral pieces, read the right way round in light themes
 #   icon_contrast  what stands out most on the paper: the shadow in a dark
 #                  theme, the foreground in a light one
+#   icon_on_main  details that stand out on the main gradient
 #   icon_red, icon_orange
 #                  the theme's own, or one drawn from the accent when the
 #                  theme has none
@@ -118,6 +119,14 @@ awk -F '\t' '
   function sat(c) { hls(c); return S }
   function light(c) { hls(c); return L }
   function gap(a, b,    d) { d = hue(a) - hue(b); if (d < 0) d = -d; return d > 180 ? 360 - d : d }
+  function linear(v) { return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4 }
+  function luminance(c) {
+    return 0.2126 * linear(channel(c, 2)) + 0.7152 * linear(channel(c, 4)) + 0.0722 * linear(channel(c, 6))
+  }
+  function ratio(a, b,    x, y) {
+    x = luminance(a) + 0.05; y = luminance(b) + 0.05
+    return x > y ? x / y : y / x
+  }
   function dist(a, b,    i, d, sum) {
     for (i = 2; i <= 6; i += 2) { d = channel(a, i) - channel(b, i); sum += d * d }
     return sqrt(sum)
@@ -216,6 +225,16 @@ awk -F '\t' '
       if (key in color) role[key] = color[key]
       if (!is_hex(role[key])) exit
     }
+    # Compare both colors against the middle of the resolved gradient.
+    middle = mix(main, role["icon_main_end"], 0.5)
+    contrast = role["icon_contrast"]
+    detail = ratio(middle, contrast) > ratio(middle, paper) ? contrast : paper
+    # Some muted palettes have no neutral with even 3:1 contrast.
+    if (ratio(middle, detail) < 3)
+      detail = ratio(middle, "#000000") > ratio(middle, "#ffffff") ? "#000000" : "#ffffff"
+    role["icon_on_main"] = detail
+    if ("icon_on_main" in color) role["icon_on_main"] = color["icon_on_main"]
+    if (!is_hex(role["icon_on_main"])) exit
     for (key in role) print key "\t" role[key]
   }
 '
